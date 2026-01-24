@@ -88,7 +88,8 @@ AnyShapeGraphPlugin is a blueprint plugin designed specifically for Unreal Engin
      - **SelfName**: Node unique identifier (e.g., "A1")
      - **ParentNodeNames**: Parent node name array
      - **BroNames**: Brother node name array
-<img width="1478" height="772" alt="image" src="https://github.com/user-attachments/assets/2cac4e5a-72a9-4176-9cf1-13eb0d6332e1" />
+<img width="993" height="749" alt="b832a5b8c2feed52bc01254fceef0cd4" src="https://github.com/user-attachments/assets/7849aa81-8b06-469e-9ad4-da0afb8cf8ff" />
+
 
 
 ### Step 3: Build a Simple Graph Structure
@@ -107,7 +108,8 @@ Event Begin Play
 - Node A1: SelfName="A1", ParentNodeNames=[""]
 - Node B1: SelfName="B1", ParentNodeNames=["A1"]
 - Node C1: SelfName="C1", ParentNodeNames=["A1"], BroNames=["B1"]
-<img width="978" height="518" alt="image" src="https://github.com/user-attachments/assets/0d9b5301-dec8-40b6-853a-8212a3b3312b" />
+<img width="1478" height="772" alt="e86066b4848c37c64b6c20ba9ed30176" src="https://github.com/user-attachments/assets/a8bda286-d169-46ca-ab38-725b17361c29" />
+
 
 
 ### Step 4: Query Graph Data
