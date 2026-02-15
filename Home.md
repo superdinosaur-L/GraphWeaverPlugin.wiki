@@ -59,7 +59,7 @@ AnyShapeGraphPlugin is a blueprint plugin designed specifically for Unreal Engin
 #### Method 1: Install via Fab Marketplace (Recommended)
 
 1. Open Epic Games Launcher, go to Fab Marketplace
-2. Search for "AnyShapeGraphPlugin"
+2. Search for "GraphWeaver"
 3. Click "Install to Engine"
 4. Enable the plugin in the plugin window
 
@@ -75,21 +75,24 @@ AnyShapeGraphPlugin is a blueprint plugin designed specifically for Unreal Engin
    - **GraphViewName**: Name the graph (if left empty, a 5-character string will be automatically generated)
    - **ConstructMethod**: Select construction method (Names recommended)
    - **AllocateSize**: Estimate the number of nodes (for performance optimization)
-<img width="993" height="749" alt="image" src="https://github.com/user-attachments/assets/c1f20e74-2ad6-48bc-b598-e944bc3c3913" />
+<img width="993" height="749" alt="b832a5b8c2feed52bc01254fceef0cd4" src="https://github.com/user-attachments/assets/7849aa81-8b06-469e-9ad4-da0afb8cf8ff" />
+
 
 
 ### Step 2: Add GraphNode
 
 1. Search for and place the "SpawnGraphNode" node
 2. Configure node parameters:
-   - **GetGraphViewWay**: Select "Name"
-   - **GraphViewName**: Enter the same name as SpawnGraphView
+   - **GetGraphViewWay**: Select "Name" or "Link"
+   - **GraphViewName**: Enter the same name as ‘SpawnGraphView'(If the enum value you selected for 'GetGraphViewWay' is 'Name'.)
+
+   - **GraphViewFamily**: Select the Blueprint containing 'SpawnGraphView'.(If the enum value you selected for 'GetGraphViewWay' is 'Link'.)
+<img width="605" height="439" alt="image" src="https://github.com/user-attachments/assets/439d6281-e183-4718-98f8-6a8c44309989" />
+(Additional pins will appear below when you successfully locate 'SpawnGraphView' via 'Name' or 'Link'.)
    - **NamesInput**: Expand and configure:
      - **SelfName**: Node unique identifier (e.g., "A1")
      - **ParentNodeNames**: Parent node name array
      - **BroNames**: Brother node name array
-<img width="993" height="749" alt="b832a5b8c2feed52bc01254fceef0cd4" src="https://github.com/user-attachments/assets/7849aa81-8b06-469e-9ad4-da0afb8cf8ff" />
-
 
 
 ### Step 3: Build a Simple Graph Structure
@@ -114,7 +117,7 @@ Event Begin Play
 
 ### Step 4: Query Graph Data
 
-1. Get node description: `GraphNode → ObtainSelfDescription`
+1. Get node description ref: `GraphNode → GetDesRef`
 2. Query all child nodes: `GraphView → ObtainAllActivatedChildDescription`
 3. Query brother nodes: `GraphView → ObtainAllActivatedBroDescription`
 
@@ -331,7 +334,8 @@ bool ProcessInformAuto(UGraphView* InGraph);
 
 // Get self GraphNodeDescription
 UFUNCTION(BlueprintPure)
-FGraphNodeDescription& ObtainSelfDescription();
+FGraphNodeDescription& GetDesRef(UGraphNode* Source);
+(You won't find this function directly in the source code of the 'UGraphNode' class because it is actually a UK2Node (see 'UK2Node_GetDesRef' in 'UK2NodeToolsK2NodeForGraph.h' for details).)
 
 // Query methods (convenience version)
 TArray<int32> ObtainAllActivatedChildDescription();
