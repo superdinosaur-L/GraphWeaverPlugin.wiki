@@ -85,9 +85,12 @@ AnyShapeGraphPlugin is a blueprint plugin designed specifically for Unreal Engin
 2. Configure node parameters:
    - **GetGraphViewWay**: Select "Name" or "Link"
    - **GraphViewName**: Enter the same name as ‘SpawnGraphView'(If the enum value you selected for 'GetGraphViewWay' is 'Name'.)
+<img width="732" height="331" alt="image" src="https://github.com/user-attachments/assets/062a8111-3f71-478d-b668-d42fab906354" />
+
 
    - **GraphViewFamily**: Select the Blueprint containing 'SpawnGraphView'.(If the enum value you selected for 'GetGraphViewWay' is 'Link'.)
 <img width="605" height="439" alt="image" src="https://github.com/user-attachments/assets/439d6281-e183-4718-98f8-6a8c44309989" />
+
 (Additional pins will appear below when you successfully locate 'SpawnGraphView' via 'Name' or 'Link'.)
    - **NamesInput**: Expand and configure:
      - **SelfName**: Node unique identifier (e.g., "A1")
@@ -128,6 +131,19 @@ Event Begin Play
 SpawnGraphNode (SelfName="D1", ParentNodeNames=["C1"])
    └─ Call ProcessInformAuto (GraphView reference)
 ```
+### Step 6: Serialization and deserialization of GraphView.
+First, create a variable of type 'GraphViewDataCarrier' in the archive.
+<img width="742" height="154" alt="5cf78318ccb46c395d408d53c6f3ed54" src="https://github.com/user-attachments/assets/563e5551-872e-412f-acac-facdfcbadf30" />
+
+Then, call the functions 'GetViewDataCarrier' and 'ResetViewFromDataCarrier' to perform serialization (saving) and deserialization (loading), respectively.
+
+<img width="938" height="163" alt="image" src="https://github.com/user-attachments/assets/3bf367b9-233a-4d9c-8883-3473a071d530" />
+
+<img width="1769" height="597" alt="08254e716e78fcfb7bbdc18606d4afed" src="https://github.com/user-attachments/assets/42631701-a915-48f1-a2cd-2440928b33ef" />
+
+<img width="1317" height="679" alt="4f2b64feaa0337e40453a39dd6d1137f" src="https://github.com/user-attachments/assets/44dab824-f0df-448d-b76c-e71040a11253" />
+
+
 
 ---
 
