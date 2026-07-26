@@ -525,14 +525,14 @@ When loading, you **must** first call **ResetBasicInformFromBasicDC** to restore
 ### Q7: How to Customize DCStruct
 Simply create any struct of your own, as long as it inherits from **FDCStruct_GraphWeaver**.
 
-###Q8: Why am I unable to retrieve my custom DCStruct when using **GetDCStruct**?
+### Q8: Why am I unable to retrieve my custom DCStruct when using **GetDCStruct**?
 You need to create a custom class that inherits from **UDCWrapper_GraphWeaver** and override the function `virtual UScriptStruct* GetStructType() override`. In addition, you also need to create a custom function for **GetDCStruct** to obtain the return value. The function name must follow the pattern: `GetDCStruct_` + your Wrapper class name. For details, please refer to the following in the source code:
 
 ```cpp
 static TArray<FDCStruct_GraphWeaver> GetDCStruct_UDCWrapperForDefaultStruct_GraphWeaver(UGraphView* GraphView)
 ```
 
-###Q9: Why can't **DCStructDeserialize** receive the custom DCStruct array I want?
+### Q9: Why can't **DCStructDeserialize** receive the custom DCStruct array I want?
 You need to define a function in your Wrapper class with the naming convention: `ResetPerNode_` + your Wrapper class name.
 
 Please note that for the two questions above, if you do not define the three functions mentioned — `GetStructType`, `GetDCStruct_` + your Wrapper class name, and `ResetPerNode_` + your Wrapper class name — in your Wrapper class, you are very likely to encounter a crash on startup when launching Unreal Engine. You simply need to implement these three functions. The source code is provided below for reference:
