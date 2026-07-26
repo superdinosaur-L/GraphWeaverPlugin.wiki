@@ -16,20 +16,60 @@
 
 ## Project Overview
 
-### What is AnyShapeGraphPlugin?
+### What is GraphWeaverPlugin?
 
-AnyShapeGraphPlugin is a blueprint plugin designed specifically for Unreal Engine 5, allowing developers to dynamically build graph data structures of any shape at runtime. Whether it's dialogue systems, task networks, skill trees, state machines, or custom relationship networks, this plugin provides an intuitive and high-performance solution.
+GraphWeaverPluginis a blueprint plugin designed specifically for Unreal Engine 5, allowing developers to dynamically build graph data structures of any shape at runtime. Whether it's dialogue systems, task networks, skill trees, state machines, or custom relationship networks, this plugin provides an intuitive and high-performance solution.
+
+### Core Class Analysis
+- **GraphView**: GraphView owns and maintains the entire tree/graph structure. Think of it as the central control hub — generally, any operation on the structure should be performed through GraphView.
+- **GraphNode**: GraphNode represents an individual node within the tree or graph structure. A complete structure is typically composed of multiple GraphNode instances. Each GraphNode maintains its relationships with other nodes (referenced by name), providing a clear and explicit description of its relative position within the overall structure.
+- **NodeInfoBase(In Blueprint)\UNodeInfoBase_GraphWeaver(In Cpp)**: GraphNode is solely responsible for relaying information to GraphView and constructing the structure; the actual structural data is stored in RealNodeInfo. You can create custom subclasses of RealNodeInfo to store additional data as needed.
+- **DCBasicInfoForWholeView**: DCBasicInfoForWholeView encapsulates the fundamental metadata of the entire GraphView, serving as the primary carrier for serialization and deserialization.
+- **DCStruct**: DCStruct stores the information for each node (essentially a backup of RealNodeInfo). It is used during serialization and deserialization to restore and reassign data to each RealNodeInfo. You can define custom structs inheriting from DCStruct to store additional information as needed.
+- **DCWrapper**: DCWrapper serves as a container within Blueprints to hold and expose DCStruct.When defining a custom DCStruct, you must also create a corresponding custom DCWrapper to serve as its container.
+
+### Core Blueprint Nodes Overview
+- **SpawnGraphView**: To simplify usage and enable specific features (detailed later), a dedicated Blueprint node, SpawnGraphView, is provided for instantiating the GraphView. Therefore, do not use the SpawnActorFromClass Blueprint node, as this will cause construction to fail.
+⚠️ Critical Warning: The SpawnGraphView node does not support copy-pasting from another SpawnGraphView instance, and you must never use Ctrl + Z to undo operations involving this node. Both actions are fatal and will corrupt the graph structure.
+<img width="403" height="484" alt="image" src="https://github.com/user-attachments/assets/f6115c02-3a2d-4718-ade2-6d4dc0092d7a" />
+
+- **SpawnGraphNode**: Similarly, to simplify usage and enable certain features, a dedicated Blueprint node — **SpawnGraphNode** — is provided for instantiating the GraphNode. As such, do **not** use the `SpawnActorFromClass` Blueprint node, as this will result in a build failure.
+⚠️ Critical Warning:**SpawnGraphNode** does not support using `Ctrl + Z` to undo operations, as doing so is likely to result in a build failure.
+<img width="453" height="380" alt="image" src="https://github.com/user-attachments/assets/bafb141d-2e5d-4197-a26e-68078e192f63" />
+
+- **GetBasicDCForWholeView**: Retrieves the basic information of the entire GraphView for saving and archiving purposes.
+- **ResetBasicInformFromBasicDC**: Deserializes (loads) the basic information of a GraphView from the data stored in **DCBasicInfoForWholeView**.
+- **GetDCStruct**: Used to retrieve the corresponding backup data from a GraphView's **RealNodeInfo** for serialization operations such as saving and archiving.
+⚠️ Critical Warning:**GetDCStruct** does not support using `Ctrl + Z` to undo operations, as doing so is likely to result in a build failure.
+<img width="376" height="250" alt="image" src="https://github.com/user-attachments/assets/e219e191-369f-4e40-bf51-640c9c457f7f" />
+
+- **DCStructDeserialize**: Deserializes (loads) each **NodeInfoBase** from a collection of **DCStruct** objects (retrieved via **GetDCStruct**).
+
+### Special Mechanics
+You need to associate the **SpawnGraphNode** and **GetDCStruct** Blueprint nodes with a **SpawnGraphView** through either the **Link** or **Name** method (for details, see Quick Start -> Step 2 below; the logic and method for associating both nodes are exactly the same) to indicate which GraphView the node works in conjunction with. This way, when you modify the SpawnGraphView to change the GraphView's configuration, the SpawnGraphNode and GetDCStruct nodes will also be automatically updated in sync, eliminating the need to manually update each SpawnGraphNode and GetDCStruct individually, thereby streamlining your workflow.
+Additionally, if you are collaborating with other team members, you will only affect the Blueprint nodes you personally created using this plugin. Through the **PerUserGuid** mechanism, other developers are prevented from deleting or modifying the nodes you created. As a result, if you switch to a different computer (since the PerUserGuid is stored locally on each machine), you will lose the ability to modify the nodes you created on the original computer. To regain access, copy the following entry from the original computer:
+
+```
+[/Script/UK2NodeTools.GraphWeaverPerUserGuid]
+UserGuid = xxx
+```
+
+and overwrite the corresponding entry on your current computer. The UserGuid is typically stored at:
+
+**YourProject -> Saved -> Config -> WindowsEditor -> EditorPerProjectUserSettings.ini**
+<img width="440" height="60" alt="image" src="https://github.com/user-attachments/assets/2088e949-00c0-4b2a-8da7-f7c47adf9472" />
+
 
 ### Core Features
 
-🎯 **Dual-Mode Construction System**
-- **Names Mode**: Fast construction based on naming rules, suitable for large-scale nodes
-- **LHCode_G Mode**: Precise control based on hierarchical code, suitable for complex nested structures
+🎯 **Construction System**
+- **Names Mode**: Fast construction based on naming rules, suitable for large-scale nodes. It provides a clear and straightforward way to organize relationships between nodes.
 
 🔗 **Flexible Node Relationships**
 - Supports parent-child (Parent-Child) relationships
 - Supports brother (Brother) relationships
 - Automatic node connection and deduplication
+- One-click node deletion with the ability to re-add deleted nodes back into the GraphView construction at any time
 
 ⚡ **High-Performance Design**
 - Intelligent indexing and caching mechanisms
@@ -73,9 +113,7 @@ AnyShapeGraphPlugin is a blueprint plugin designed specifically for Unreal Engin
 2. Place the node in the event graph
 3. Configure basic parameters:
    - **GraphViewName**: Name the graph (if left empty, a 5-character string will be automatically generated)
-   - **ConstructMethod**: Select construction method (Names recommended)
    - **AllocateSize**: Estimate the number of nodes (for performance optimization)
-<img width="993" height="749" alt="b832a5b8c2feed52bc01254fceef0cd4" src="https://github.com/user-attachments/assets/7849aa81-8b06-469e-9ad4-da0afb8cf8ff" />
 
 
 
@@ -89,13 +127,14 @@ AnyShapeGraphPlugin is a blueprint plugin designed specifically for Unreal Engin
 
 
    - **GraphViewFamily**: Select the Blueprint containing 'SpawnGraphView'.(If the enum value you selected for 'GetGraphViewWay' is 'Link'.)
+Please note that the Link method only finds the **first** SpawnGraphView node in the current Blueprint that was **manually created** by the user. It will skip any node that is not the first one or was not manually created. If no matching SpawnGraphView is found, the **NamesInput** Blueprint pin will not be generated.
 <img width="605" height="439" alt="image" src="https://github.com/user-attachments/assets/439d6281-e183-4718-98f8-6a8c44309989" />
 
 (Additional pins will appear below when you successfully locate 'SpawnGraphView' via 'Name' or 'Link'.)
    - **NamesInput**: Expand and configure:
-     - **SelfName**: Node unique identifier (e.g., "A1")
-     - **ParentNodeNames**: Parent node name array
-     - **BroNames**: Brother node name array
+     - **SelfName**: Node unique identifier (e.g., "A1"). However, it cannot be named **'Root'**, as every GraphView has a default **'Root'** node as its root node.
+     - **ParentNodeNames**: Parent node name array. If the array is empty or contains an empty element, the parent node will default to the **'Root'** node. Note that to improve performance, you are responsible for checking whether there are any duplicate names within the plugin to avoid logical errors in the tree or graph structure.
+     - **BroNames**: Brother node name array. An empty array indicates no sibling nodes. The array must not contain empty strings, as an empty string always represents the **'Root'** node under any circumstances. **'Root'** cannot be used as a sibling node. Similarly, to improve performance, you are responsible for checking whether the array contains any duplicate strings.
 
 
 ### Step 3: Build a Simple Graph Structure
@@ -120,8 +159,8 @@ Event Begin Play
 
 ### Step 4: Query Graph Data
 
-1. Get node description ref: `GraphNode → GetDesRef`
-2. Query all child nodes: `GraphView → ObtainAllActivatedChildDescription`
+1. Retrieves the **RealNodeInfo** corresponding to a **GraphNode**.: `GraphNode → ObtainSelfNodeInfo`
+2. Query all activated child nodes: `GraphView → ObtainAllActivatedChildDescription`
 3. Query brother nodes: `GraphView → ObtainAllActivatedBroDescription`
 
 ### Step 5: Runtime Dynamic Modification
@@ -131,46 +170,43 @@ Event Begin Play
 SpawnGraphNode (SelfName="D1", ParentNodeNames=["C1"])
    └─ Call ProcessInformAuto (GraphView reference)
 ```
+```蓝图
+// Dynamically deletes the **RealNodeInfo** corresponding to a **GraphNode**.
+GraphView
+   └─ RemoveNodes
+```
+```蓝图
+// Re-adds a previously deleted **RealNodeInfo** back into the GraphView.
+GraphView
+   └─ ReAddNode(UGraphNode* Node)
+```
+```蓝图
+// Corrects the **RealNodeInfo -> Family -> Ranking** property for all RealNodeInfo entries in the GraphView.
+GraphView
+   └─ FixupRanking
+```
+
+
 ### Step 6: Serialization and deserialization of GraphView.
-First, create a variable of type 'GraphViewDataCarrier' in the archive.
-<img width="742" height="154" alt="5cf78318ccb46c395d408d53c6f3ed54" src="https://github.com/user-attachments/assets/563e5551-872e-412f-acac-facdfcbadf30" />
+First, create a **DCBasicInfoForWholeView** variable to store the basic information of the GraphView.
+<img width="390" height="110" alt="image" src="https://github.com/user-attachments/assets/277ba08c-db44-4d2f-9fcd-a756341299f7" />
 
-Then, call the functions 'GetViewDataCarrier' and 'ResetViewFromDataCarrier' to perform serialization (saving) and deserialization (loading), respectively.
+Next, create an array of **DCStruct** variables (or your own custom type) to store the information of each **RealNodeInfo**.
+<img width="400" height="62" alt="image" src="https://github.com/user-attachments/assets/73a500fe-c0e6-4a7c-9eff-73c26483b171" />
 
-<img width="938" height="163" alt="image" src="https://github.com/user-attachments/assets/3bf367b9-233a-4d9c-8883-3473a071d530" />
+Use the function **GetBasicDCForWholeView** to assign values to **BasicViewInfo**.
+<img width="493" height="147" alt="image" src="https://github.com/user-attachments/assets/b504207e-45cc-405d-af17-d28c95c272d3" />
 
-<img width="1769" height="597" alt="08254e716e78fcfb7bbdc18606d4afed" src="https://github.com/user-attachments/assets/42631701-a915-48f1-a2cd-2440928b33ef" />
+Use **GetDCStruct** to assign values to the **DCStruct** array (or your own custom type).
+<img width="568" height="259" alt="image" src="https://github.com/user-attachments/assets/1a1d2b2e-f95e-4001-a748-fc741a4c061a" />
 
-<img width="1317" height="679" alt="4f2b64feaa0337e40453a39dd6d1137f" src="https://github.com/user-attachments/assets/44dab824-f0df-448d-b76c-e71040a11253" />
-
+Use **ResetBasicInformFromBasicDC** to restore the basic information of the GraphView from **BasicViewInfo** (this step must be performed first).
+Then, use **DCStructDeserialize** to restore each **RealNodeInfo** from the corresponding **DCStruct** entries (this must be done as the second step).
+<img width="643" height="265" alt="image" src="https://github.com/user-attachments/assets/52a581dc-07c5-40ff-b8ea-0eecfcbbcfec" />
 
 
 ---
-
-## Core Concepts
-
-### GraphView
-
-`UGraphView` is the core class of the plugin, representing a complete graph structure. It is responsible for:
-- Managing all nodes (RealNodes array)
-- Maintaining relationships between nodes
-- Providing query and traversal interfaces
-
-**Important Properties**:
-- `GraphViewName`: Unique identifier of the graph
-- `ConstructMethod`: Construction method (Names or LHCode_G)
-- `RealNodes`: Node description array
-- `WayToDealSameNode`: Duplicate node handling strategy
-
-### GraphNode
-
-`UGraphNode` is the carrier for user operations, containing:
-- `SelfOuter`: Node owner
-- `SourceGraphView`: The graph view that the node belongs to
-- `NamesInput`: Input configuration for Names mode
-- `LHCode_G_Input`: Input configuration for LHCode_G mode
-- `IndexInRealNodes`: Index in the graph
-
+## Detailed Explanation of Node Relationship Rules
 ### Node Relationship Types
 
 #### 1. Parent-Child Relationship
@@ -185,7 +221,7 @@ Then, call the functions 'GetViewDataCarrier' and 'ResetViewFromDataCarrier' to 
 
 ### Construction Methods Explained
 
-#### Names Mode (Recommended)
+#### Names Mode
 
 **Working Principle**:
 Based on prefix rules of node names for fast indexing. For example:
@@ -206,35 +242,13 @@ Based on prefix rules of node names for fast indexing. For example:
 - Maintain consistent prefix length
 - Avoid using pure numbers as names
 
-#### LHCode_G Mode
-
-**Working Principle**:
-Precise navigation based on hierarchical code. Each node requires:
-- `SelfId`: Self code (e.g., "1", "2")
-- `ParentCodes`: Parent path code array
-- `BroCodes`: Brother path code array
-
-**Applicable Scenarios**:
-- Complex structure, difficult to represent with simple naming
-- Requires precise control of hierarchy
-- Names have no pattern
-
-**Example**:
-```
-Node A: SelfId="1", ParentCodes=[""] (direct child of root)
-Node B: SelfId="2", ParentCodes=["1"] (child of A)
-Node C: SelfId="3", ParentCodes=["1", "12"] (common child of A and B)
-```
-<img width="1015" height="783" alt="image" src="https://github.com/user-attachments/assets/a5d33467-c505-46bf-bd32-bee0fce6ebc4" />
-
-
 ### Duplicate Node Handling Strategy
 
-The `WayToDealSameNode` enum provides three strategies:
+The `WayToDealSameNode` enum provides two strategies:
 
 1. **NothingToDo**: Silent handling, automatically update pointers (best performance)
 2. **OnlyWarningSameNode**: Show warnings on screen and in logs (recommended for debugging)
-3. **(Reserved)**: More handling methods will be supported in future versions
+3. **(Reserved)**: More handling methods will be supported in future versions (maybe — if you need them, feel free to contact me).
 
 ---
 
@@ -246,7 +260,6 @@ The `WayToDealSameNode` enum provides three strategies:
 
 **Input Pins**:
 - **Exec**: Execution flow entry
-- **ConstructMethod** (Enum): Construction method selection
 - **GraphViewName** (String): Graph name (unique identifier; if not manually entered, a 5-character string will be automatically generated)
 - **SelfOwner** (Object): Owner (automatically set and hidden)
 - **NamesConstructConfig** (Struct): Names mode configuration
@@ -286,10 +299,6 @@ The `WayToDealSameNode` enum provides three strategies:
   - **SelfName**: Node unique name
   - **ParentNodeNames**: Parent node name array
   - **BroNames**: Brother node name array
-- **LHCode_G_Input** (Struct):
-  - **SelfId**: Self code
-  - **ParentCodes**: Parent path code array
-  - **BroCodes**: Brother path code array
 
 **Usage Restrictions**:
 - ⚠️ **Brother relationship declared unidirectionally**: Only needs to be declared in one node
@@ -304,109 +313,71 @@ The `WayToDealSameNode` enum provides three strategies:
 #### Main Methods
 
 ```cpp
-// Pre-allocate memory to improve performance (automatically called in SpawnGraphView blueprint node)
-UFUNCTION(BlueprintCallable)
-void AllocateGraphViewSize(int32 Size);
+//Re-add a previously deleted 'GraphNode' back into the 'GraphView'.
+UFUNCTION(BlueprintCallable, Category = "GraphWeaver|GraphView")
+bool ReAddNode(UGraphNode* Node);
 
-// Intelligently add node (automatically handles connections)
-UFUNCTION(BlueprintCallable)
+//Add a new 'GraphNode' to the 'GraphView'. Generally, you should not call this function manually;
+//instead, it should be automatically invoked by setting the 'AutoBuild' parameter to true in 'SpawnGraphNode'.
+UFUNCTION(BlueprintCallable, Category = "GraphWeaver|GraphView")
 bool AddNewNodeIntelligent(UGraphNode* NewNode);
+
+//Re-add a previously deleted 'GraphNode' back into the 'GraphView'.
+UFUNCTION(BlueprintCallable, Category = "GraphWeaver|GraphView")
+bool ReAddNode(UGraphNode* Node);
 
 // Set duplicate node handling strategy
 UFUNCTION(BlueprintCallable)
 void SetWayToDealSameNode(NAWayToDealSameGraphNode::EWayToDealSameGraphNode Way);
+
+//This function is only used to obtain the basic data for the serialization and deserialization of GraphView.
+//If you need to also back up the "NodeInfo" for each node, please additionally call the function "GetDCStruct"
+UFUNCTION(BlueprintCallable, Category = "GraphWeaver|GraphView")
+FDCBasicInfoForWholeView GetBasicDCForWholeView();
+
+//Deserialize to initialize the basic data of 'GraphView'.
+UFUNCTION(BlueprintCallable, Category = "GraphWeaver|GraphView")
+void ResetBasicInformFromBasicDC(UPARAM(ref)FDCBasicInfoForWholeView& BasicDC);
+
+//Reset the entire 'GraphView' to its initial state.
+UFUNCTION(BlueprintCallable, Category = "GraphWeaver|GraphView")
+void ResetView()
 ```
 
 #### Query Methods (via FunctionTools)
 
 ```cpp
-// Get all activated child nodes
-static TArray<int32> ObtainAllActivatedChildDescription(
-    UGraphView* SourceGraphView, 
-    FGraphNodeDescription& Des
-);
-
+//Gets all child Descriptions of the specified Description with Activated set to true, and returns their Indexes in RealNodes.Do not include self.
+//Warning: If you use a structure like "A is B's parent, B is C's parent, C is A's parent" that causes the parent chain to form a loop,
+//do NOT use this method! Otherwise, it will cause a stack overflow and lead to program crash.
+UFUNCTION(BlueprintPure, Category = "GraphWeaver|FunctionTools")
+static TArray<int32> ObtainAllActivatedChildNodeInfo(UGraphView* SourceGraphView, UNodeInfoBase_GraphWeaver* NodeInfo);
 // Get all activated brother nodes
 static TArray<int32> ObtainAllActivatedBroDescription(
     UGraphView* SourceGraphView, 
     FGraphNodeDescription& Des
 );
 
-// Get directly associated child and brother nodes
-static TArray<int32> ObtainDirectActivatedChildAndBroDes(
-    UGraphView* SourceGraphView, 
-    FGraphNodeDescription& Des
-);
-```
+//Gets all sibling Descriptions of the specified Description with Activated set to true.Do not include self.
+//Unlike the function ObtainAllActivatedChildDescription, this function allows loops in sibling relationships.
+//For example, if you record that A is B's sibling, B is C's sibling, and C is A's sibling, and both B and C have Activated set to true,
+//then inputting A will return the Indexes of B and C in RealNodes.
+UFUNCTION(BlueprintPure, Category = "GraphWeaver|FunctionTools")
+static TArray<int32> ObtainAllActivatedBroNodeInfo(UGraphView* SourceGraphView, UNodeInfoBase_GraphWeaver* NodeInfo);
 
-### UGraphNode Class
-
-#### Main Methods
-
-```cpp
-// Automatically process node information and add to graph (if AutoBuild parameter in SpawnGraphNode is true, this function will be automatically called)
-UFUNCTION(BlueprintCallable)
-bool ProcessInformAuto(UGraphView* InGraph);
-
-// Get self GraphNodeDescription
-UFUNCTION(BlueprintPure)
-FGraphNodeDescription& GetDesRef(UGraphNode* Source);
-(You won't find this function directly in the source code of the 'UGraphNode' class because it is actually a UK2Node (see 'UK2Node_GetDesRef' in 'UK2NodeToolsK2NodeForGraph.h' for details).)
-
-// Query methods (convenience version)
-TArray<int32> ObtainAllActivatedChildDescription();
-TArray<int32> ObtainAllActivatedBroDescription();
-TArray<int32> ObtainDirectActivatedChildAndBroDescription();
-```
-
-### Data Structures
-
-#### FNamesInputNode
-
-```cpp
-USTRUCT(BlueprintType)
-struct FNamesInputNode
-{
-    UPROPERTY(EditAnywhere, BlueprintReadWrite)
-    FString SelfName = "None";           // Node name
-    
-    UPROPERTY(EditAnywhere, BlueprintReadWrite)
-    TArray<FString> ParentNodeNames;     // Parent node name array
-    
-    UPROPERTY(EditAnywhere, BlueprintReadWrite)
-    TArray<FString> BroNames;            // Brother node name array
-};
-```
-
-#### FLHCode_G_Input
-
-```cpp
-USTRUCT(BlueprintType)
-struct FLHCode_G_Input
-{
-    UPROPERTY(EditAnywhere, BlueprintReadWrite)
-    FString SelfId;                      // Self code
-    
-    UPROPERTY(EditAnywhere, BlueprintReadWrite)
-    TArray<FString> ParentCodes;         // Parent path code
-    
-    UPROPERTY(EditAnywhere, BlueprintReadWrite)
-    TArray<FString> BrotherCodes;        // Brother path code
-};
-```
-
-#### FNamesConstructConfig
-
-```cpp
-USTRUCT(BlueprintType)
-struct FNamesConstructConfig
-{
-    UPROPERTY(EditAnywhere, BlueprintReadWrite)
-    int32 Precision = 1;                 // Family prefix character count
-    
-    UPROPERTY(EditAnywhere, BlueprintReadWrite)
-    bool NamingOfRules = true;           // Enable rule optimization
-};
+// Each GraphNodeDescription stored in the GraphView has a 'Ranking' indicating its position within a certain object.  
+// After certain operations, such as calling the 'RemoveNodes' function, these Ranking values may change, requiring this function to correct them.  
+// Each call to this function may incur significant performance overhead, so it is recommended not to call it frequently unless necessary.
+UFUNCTION(BlueprintCallable, Category = "GraphWeaver|FunctionTools")
+static void FixupRanking(UGraphView* DisorderedView);
+	
+//Removes the specified node and clears it from 'RealNodes'. If 'RemoveChildren' is false, only the node itself is removed from 'RealNodes'.
+//Otherwise, all associated child nodes will be removed as well. This function automatically handles the relationships between nodes.
+//If 'ReorderRanking' is true, it may incur significant performance overhead. If you need to delete multiple nodes multiple times without immediately
+//using the 'Family.Ranking' property, it is recommended to manually call 'FixupRanking' once after all deletion operations are complete.
+//When RemoveChildren is false, FixupRanking will automatically force-correct the Ranking values.
+UFUNCTION(BlueprintCallable, Category = "GraphWeaver|FunctionTools")
+static void RemoveNodes(UGraphView* SourceGraphView, UNodeInfoBase_GraphWeaver* NodeInfo, bool RemoveChildren = true, bool ReorderRanking = false);
 ```
 
 ---
@@ -450,35 +421,16 @@ Quest_Side_01, Quest_Side_02    // Precision=10 ("Quest_Side")
 
 ```蓝图
 Event: Player completes quest
-   └─ Create new node
+   └─ CreateGraphNode
    └─ Set NamesInput (or LHCode_G_Input)
-   └─ Call ProcessInformAuto (target GraphView)
+   └─ Call ProcessInformAuto (target GraphView)(Note: If you set **AutoBuild** to `true` on the SpawnGraphNode node, you do not actually need to call this function manually.)
 ```
 
 #### Node Deletion Logic at Runtime
-
-**Note**: The plugin doesn't directly support node deletion, but you can logically disable by setting `Tag`
-```
-
-### Multi-Graph Collaboration
-
-#### Cross-Blueprint Communication
-
 ```蓝图
-// Create GraphView in Blueprint A
-SpawnGraphView (GraphViewName="aaa")
-
-// Reference in Blueprint B
-SpawnGraphNode (GetGraphViewWay=Name, GraphViewName="aaa")
+static void RemoveNodes(UGraphView* SourceGraphView, UNodeInfoBase_GraphWeaver* NodeInfo, bool RemoveChildren = true, bool ReorderRanking = false);
 ```
 
-#### Link Mode Usage Scenario
-
-```蓝图
-// When blueprint has only one GraphView, Link mode can be used
-// Automatically finds the first SpawnGraphView node
-SpawnGraphNode (GetGraphViewWay=Link)
-```
 
 ### Error Code Handling
 
@@ -519,27 +471,6 @@ SpawnGraphNode (GetGraphViewWay=Link)
 UFunctionTools → ObtainAllActivatedChildDescription (Option_A node)
 ```
 
-### Example 2: Skill Tree System
-
-**Features**:
-- Uses LHCode_G mode for precise hierarchy control
-- Multi-path unlocking
-
-**LHCode Configuration Example**:
-- Skill_Root: SelfId="0", ParentCodes=[""]
-- Skill_Fireball: SelfId="1", ParentCodes=["0"]
-- Skill_FireStorm: SelfId="2", ParentCodes=["01"]
-- Skill_IceShard: SelfId="3", ParentCodes=[""]
-- Skill_Blizzard: SelfId="4", ParentCodes=["3"]
-- Skill_Master: SelfId="5", ParentCodes=["01", "3"]
-
-
-Examples include:
-- Complete dialogue system implementation
-- Skill tree UI
-
----
-
 ## FAQ
 
 ### Q1: Why aren't my nodes connecting correctly?
@@ -550,14 +481,9 @@ Examples include:
 3. **Construction method mismatch**: Ensure GraphView's ConstructMethod matches node input type
 4. **Forgot to call ProcessInformAuto**: If you uncheck AutoBuild in SpawnGraphNode, you need to manually call ProcessInformAuto function on GraphNode
 
-**Debug Method**:
-```蓝图
-// Print all node information
-ForEach Loop (GraphView.RealNodes)
-   Print String (Node.SelfName + " Parent count: " + Node.ParentNodeNames.Num())
-```
+### Q2: Performance issues - lagging with many nodes?
 
-### Q2: Path navigation fails in LHCode_G mode?
+**Optimization Measure### Q2: Path navigation fails in LHCode_G mode?
 
 **Solution**:
 1. Ensure ParentCodes format is correct: should be complete parent path
@@ -568,6 +494,8 @@ ForEach Loop (GraphView.RealNodes)
 ### Q3: Performance issues - lagging with many nodes?
 
 **Optimization Measures**:
+1. **Enable NamingOfRules**: Set to true in Names mode
+2. **Set Precision as**:
 1. **Enable NamingOfRules**: Set to true in Names mode
 2. **Set Precision appropriately**: Set optimal value based on naming rules
 3. **Pre-allocate capacity**: Set AllocateGraphViewSize
@@ -592,14 +520,90 @@ ForEach Loop (GraphView.RealNodes)
 3. When using Link mode, ensure target blueprint has only one SpawnGraphView
 4. Enable AutoBuild option
 
-### Q6: How to serialize and save graph data?
+### Q6: Saving & Loading Exceptions
+When loading, you **must** first call **ResetBasicInformFromBasicDC** to restore the basic information of the GraphView before calling **DCStructDeserialize**. This is extremely important — please make sure to follow this order.
 
-**Implementation**:
-```蓝图
-// When saving: Directly save the entire GraphView to the save file
-// When loading: Directly assign GraphView from the save file via SetVariable
-// Note: It's best to wait for the complete graph|tree construction before GraphView serialization
+### Q7: How to Customize DCStruct
+Simply create any struct of your own, as long as it inherits from **FDCStruct_GraphWeaver**.
+
+###Q8: Why am I unable to retrieve my custom DCStruct when using **GetDCStruct**?
+You need to create a custom class that inherits from **UDCWrapper_GraphWeaver** and override the function `virtual UScriptStruct* GetStructType() override`. In addition, you also need to create a custom function for **GetDCStruct** to obtain the return value. The function name must follow the pattern: `GetDCStruct_` + your Wrapper class name. For details, please refer to the following in the source code:
+
+```cpp
+static TArray<FDCStruct_GraphWeaver> GetDCStruct_UDCWrapperForDefaultStruct_GraphWeaver(UGraphView* GraphView)
 ```
+
+###Q9: Why can't **DCStructDeserialize** receive the custom DCStruct array I want?
+You need to define a function in your Wrapper class with the naming convention: `ResetPerNode_` + your Wrapper class name.
+
+Please note that for the two questions above, if you do not define the three functions mentioned — `GetStructType`, `GetDCStruct_` + your Wrapper class name, and `ResetPerNode_` + your Wrapper class name — in your Wrapper class, you are very likely to encounter a crash on startup when launching Unreal Engine. You simply need to implement these three functions. The source code is provided below for reference:
+
+```cpp
+USTRUCT(BlueprintType, DisplayName = "DCStruct")
+struct GRAPHWEAVERPLUGIN_API FDCStruct_GraphWeaver
+{
+	GENERATED_BODY()
+	
+	// Member variables
+	FDCStruct_GraphWeaver(TObjectPtr<UNodeInfoBase_GraphWeaver> NodeInfo)
+	{
+		Names = NodeInfo->NamesInputNodeMirror;
+		Family = NodeInfo->Family;
+		Tags = NodeInfo->Tags;
+		IndexInRealNodes = NodeInfo->IndexInRealNodes;
+		Activated = NodeInfo->Activated;
+	}
+	virtual ~FDCStruct_GraphWeaver(){}
+	virtual void ResetNodeInfo(TObjectPtr<UNodeInfoBase_GraphWeaver> NodeInfo)
+	{
+		NodeInfo->NamesInputNodeMirror = Names;
+		NodeInfo->Family = Family;
+		NodeInfo->Tags = Tags;
+		NodeInfo->IndexInRealNodes = IndexInRealNodes;
+		NodeInfo->Activated = Activated;
+	}
+};
+
+UCLASS(BlueprintType, DisplayName = "DCWrapperForDefaultStruct")
+class GRAPHWEAVERPLUGIN_API UDCWrapperForDefaultStruct_GraphWeaver : public UDCWrapper_GraphWeaver
+{
+	GENERATED_BODY()
+public:
+	UDCWrapperForDefaultStruct_GraphWeaver(){}
+	virtual UScriptStruct* GetStructType() override
+	{
+		return FDCStruct_GraphWeaver::StaticStruct();
+	}
+	virtual ~UDCWrapperForDefaultStruct_GraphWeaver() override {}
+
+	// Must be declared static for UK2Node_CallFunction to invoke
+	UFUNCTION(BlueprintCallable, Category = "GraphWeaver|Save", meta = (BlueprintInternalUseOnly = "true"))
+	static TArray<FDCStruct_GraphWeaver> GetDCStruct_UDCWrapperForDefaultStruct_GraphWeaver(UGraphView* GraphView)
+	{
+		int32 ConstructNum = GraphView->RealNodes.Num();
+		TArray<FDCStruct_GraphWeaver> rr;
+		rr.Reserve(ConstructNum); // Reserve does not invoke constructors or modify Num
+		for (int i = 0; i < ConstructNum; i++)
+			rr.Emplace(GraphView->RealNodes[i]);
+		return rr;
+	}
+
+	UFUNCTION(BlueprintCallable, Category = "GraphWeaver|Save", meta = (BlueprintInternalUseOnly = "true"))
+	static void ResetPerNode_UDCWrapperForDefaultStruct_GraphWeaver(UGraphView* GraphView, UPARAM(ref)TArray<FDCStruct_GraphWeaver>& DCArray)
+	{
+		for (int i = 1; i < DCArray.Num(); i++)
+			GraphView->AddNodeInfo();
+		
+		for (int32 i = 0; i < DCArray.Num(); i++)
+		{
+			DCArray[i].ResetNodeInfo(GraphView->RealNodes[i]);
+		}
+	}
+};
+```
+
+You can also refer to and use the source code in **Engine -> Plugins -> Marketplace -> GraphWea -> Source -> GraphWeaverPlugin -> Public -> GraphView.h**, lines **391 to 490**, as a reference for writing your own implementation.
+
 
 ---
 
@@ -607,12 +611,12 @@ ForEach Loop (GraphView.RealNodes)
 
 ### Benchmark Data
 
-| Node Count | Names Mode (Rules Off) | Names Mode (Rules On) | LHCode_G Mode | Memory Usage |
-|------------|------------------------|-----------------------|---------------|--------------|
-| 10         | 0.1ms                  | 0.05ms                | 0.08ms        | ~5KB         |
-| 100        | 2.3ms                  | 0.3ms                 | 1.8ms         | ~50KB        |
-| 1000       | 45ms                   | 2.1ms                 | 18ms          | ~500KB       |
-| 10000      | 890ms                  | 8.5ms                 | 95ms          | ~5MB         |
+| Node Count | Names Mode (Rules Off) | Names Mode (Rules On) |  Memory Usage |
+|------------|------------------------|-----------------------|---------------|
+| 10         | 0.1ms                  | 0.05ms                |  ~5KB         |
+| 100        | 2.3ms                  | 0.3ms                 |  ~50KB        |
+| 1000       | 45ms                   | 2.1ms                 |  ~500KB       |
+| 10000      | 890ms                  | 8.5ms                 |  ~5MB         |
 
 **Conclusion**: Names Mode + Rule Optimization performs best in large-scale scenarios (the above data is not guaranteed to be the same for every run)
 
