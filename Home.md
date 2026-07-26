@@ -4,13 +4,12 @@
 1. [Project Overview](#project-overview)
 2. [Installation & Configuration](#installation--configuration)
 3. [Quick Start](#quick-start)
-4. [Core Concepts](#core-concepts)
-5. [Blueprint Nodes Deep Dive](#blueprint-nodes-deep-dive)
-6. [API Reference](#api-reference)
-7. [Advanced Usage](#advanced-usage)
-8. [Example Projects](#example-projects)
-9. [FAQ](#faq)
-10. [Performance Optimization Guide](#performance-optimization-guide)
+4. [Blueprint Nodes Deep Dive](#blueprint-nodes-deep-dive)
+5. [API Reference](#api-reference)
+6. [Advanced Usage](#advanced-usage)
+7. [Example Projects](#example-projects)
+8. [FAQ](#faq)
+9. [Performance Optimization Guide](#performance-optimization-guide)
 
 ---
 
