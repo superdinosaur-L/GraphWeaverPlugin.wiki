@@ -4,12 +4,13 @@
 1. [Project Overview](#project-overview)
 2. [Installation & Configuration](#installation--configuration)
 3. [Quick Start](#quick-start)
-4. [Blueprint Nodes Deep Dive](#blueprint-nodes-deep-dive)
-5. [API Reference](#api-reference)
-6. [Advanced Usage](#advanced-usage)
-7. [Example Projects](#example-projects)
-8. [FAQ](#faq)
-9. [Performance Optimization Guide](#performance-optimization-guide)
+4. [Undo & Redo](#undo--redo)
+5. [Blueprint Nodes Deep Dive](#blueprint-nodes-deep-dive)
+6. [API Reference](#api-reference)
+7. [Advanced Usage](#advanced-usage)
+8. [Example Projects](#example-projects)
+9. [FAQ](#faq)
+10. [Performance Optimization Guide](#performance-optimization-guide)
 
 ---
 
@@ -20,6 +21,8 @@
 **GraphWeaverPlugin** is a Blueprint plugin for Unreal Engine 5 that lets you build graph / tree data structures of any shape at runtime. Dialogue trees, quest networks, skill trees, AI state machines, level unlock flows, item-crafting trees — anything that can be described as "nodes with parent-child and sibling relationships" fits this plugin.
 
 The plugin ships dedicated K2 nodes (`SpawnGraphView`, `SpawnGraphNode`, `GetDCStruct`, `DCStructDeserialize`, …) so you never have to write C++ to use it, and it includes a complete save / load path for your graphs.
+
+> 🆕 **New in this release: full undo / redo support.** `Ctrl+Z` and `Ctrl+Y` now work correctly on every GraphWeaver node. See [Undo & Redo](#undo--redo).
 
 ### Version Compatibility
 
@@ -72,18 +75,49 @@ Module dependencies:
 ### Core Blueprint Nodes Overview
 
 - **SpawnGraphView** — Creates a `UGraphView`. Use this instead of `SpawnActorFromClass`; the K2 node wires up owner, name, construction config and the pre-allocation for you.
-  ⚠️ **Never copy/paste a `SpawnGraphView` node, and never use `Ctrl+Z` on it.** Pasting regenerates a brand-new `GraphViewName` / `LinkName`, and undo can desynchronise the view from the nodes that point at it.
 
 - **SpawnGraphNode** — Creates a `UGraphNode`. Do not use `SpawnActorFromClass` for this either.
-  ⚠️ **Never use `Ctrl+Z` on a `SpawnGraphNode`** — it can produce a broken build.
 
 - **GetDCStruct** — Serialises every node of a `GraphView` into an array of `DCStruct`s, for saving / archiving.
-  ⚠️ **Never use `Ctrl+Z` on a `GetDCStruct` node.**
 
 - **DCStructDeserialize** — Restores every node of a `GraphView` from an array of `DCStruct`s.
   ⚠️ Before using it you **must** call `ResetBasicInformFromBasicDC` on the target `GraphView`.
 
 - **ValidateRankingConsistency** / **ValidateRankingConsistencyLight** — Verify that the `Ranking` values inside `Family` are still consistent. The `…Light` variant performs the same check but prints no logs.
+
+> ✅ All of the nodes above fully support **undo (`Ctrl+Z`) and redo (`Ctrl+Y`)**, as well as copy/paste and multi-select editing. See [Undo & Redo](#undo--redo).
+
+### Special Mechanics
+
+#### How a node finds its view
+
+`SpawnGraphNode` and `GetDCStruct` are bound to a `SpawnGraphView` through its **GraphViewName**:
+
+1. When you create a `SpawnGraphView`, the plugin generates a unique 5-character **GraphViewName** (read-only pin) and a hidden **LinkName**.
+2. You type (or paste) that `GraphViewName` into the `GraphViewName` pin of your `SpawnGraphNode`.
+3. As soon as the name matches a known view, the node silently fills its own hidden `ViewLinkName` pin with that view's `LinkName`.
+4. At runtime the node resolves its `GraphView` through that `LinkName`.
+
+Because of this, when you rename a `SpawnGraphView`, every node pointing at it is updated automatically — you never have to edit them one by one.
+
+> There is **no** "Link vs. Name" switch and **no** Blueprint-family picker in this version. Binding is done purely through `GraphViewName`.
+
+#### Collaboration and the PerUserGuid mechanism
+
+Every GraphWeaver node stores the GUID of the user who created it. A node created by someone else cannot be modified or deleted by you, so teams can work on the same Blueprint without stepping on each other.
+
+Because the GUID is stored locally per machine, switching computers means you lose the ability to modify the nodes you created on the original machine. To regain access, copy the following entry from the original computer:
+
+```
+[/Script/UK2NodeTools.GraphWeaverPerUserGuid]
+UserGuid = xxx
+```
+
+and overwrite the corresponding entry on your current computer. The UserGuid is typically stored at:
+
+**YourProject → Saved → Config → WindowsEditor → EditorPerProjectUserSettings.ini**
+
+<img width="440" height="60" alt="image" src="https://github.com/user-attachments/assets/2088e949-00c0-4b2a-8da7-f7c47adf9472" />
 
 ---
 
@@ -124,8 +158,6 @@ i.e. copy the whole `UE_5.x/GraphWeaverPlugin` directory from the repository int
      - **Precision** — How many leading characters of a name define a family. `1` by default. Ignored when `NamingOfRules` is `false`.
    - **LinkName** — *hidden*. An internal unique identifier used to bind nodes to this view. You should not touch it.
 
-<img width="385" height="310" alt="image" src="https://github.com/user-attachments/assets/1760f62a-b941-4cda-ad68-c6c07c5d7782" />
-
 ### Step 2: Add GraphNodes
 
 1. Right-click and place a **"SpawnGraphNode"** node.
@@ -139,13 +171,7 @@ i.e. copy the whole `UE_5.x/GraphWeaverPlugin` directory from the repository int
 
 > **Duplicate names are your responsibility.** The plugin does not scan for repeated strings inside `ParentNames` / `BroNames`. If you list the same parent twice, you will create a duplicated relationship. Check your data before building.
 
-<img width="732" height="331" alt="image" src="https://github.com/user-attachments/assets/062a8111-3f71-478d-b668-d42fab906354" />
-
-<img width="605" height="439" alt="image" src="https://github.com/user-attachments/assets/439d6281-e183-4718-98f8-6a8c44309989" />
-
-> *Note: these screenshots were taken on an earlier build. On UE 5.3 – 5.9 the `SpawnGraphNode` node has no `GetGraphViewWay` / `GraphViewFamily` pins — binding is done purely through `GraphViewName`, as described above.*
-
-<img width="343" height="148" alt="image" src="https://github.com/user-attachments/assets/2ad1b0b8-2e37-4fb7-979f-fb40efdccf06" />
+> The full pin list of every node is documented in [Blueprint Nodes Deep Dive](#blueprint-nodes-deep-dive).
 
 ### Step 3: Build a simple graph
 
@@ -164,8 +190,6 @@ Event Begin Play
 - Node `A1`: `SelfName="A1"`, `ParentNames=[""]`
 - Node `B1`: `SelfName="B1"`, `ParentNames=["A1"]`
 - Node `C1`: `SelfName="C1"`, `ParentNames=["A1"]`, `BroNames=["B1"]`
-
-<img width="1478" height="772" alt="e86066b4848c37c64b6c20ba9ed30176" src="https://github.com/user-attachments/assets/a8bda286-d169-46ca-ab38-725b17361c29" />
 
 ### Step 4: Query the graph data
 
@@ -224,6 +248,8 @@ GraphView
 
 **4.** Use the **`GetDCStruct`** node to fill the `DCStruct` array (or your own custom array).
 
+> ⚠️ *The screenshot below was taken on an older build. On UE 5.3 – 5.9 the node has a `DCWrapper` class pin and a `GraphView` object pin instead of the old "Get View Way / Graph View In" pins — see [GetDCStruct](#getdcstruct) for the current pin list.*
+
 <img width="568" height="259" alt="image" src="https://github.com/user-attachments/assets/1a1d2b2e-f95e-4001-a748-fc741a4c061a" />
 
 **5.** On load, call **`ResetBasicInformFromBasicDC`** first — this restores the view's basic information. **This step must be performed first.**
@@ -234,70 +260,31 @@ Then call **`DCStructDeserialize`** to restore every node from the `DCStruct` en
 
 ---
 
-## Detailed Explanation of Node Relationship Rules
+## Undo & Redo
 
-### Node Relationship Types
+### 🆕 Undo and redo are now fully supported
 
-#### 1. Parent-Child relationship
-- **Direction:** unidirectional (Parent → Child).
-- **Purpose:** hierarchy, dependency, containment.
-- **Example:** task prerequisites, dialogue options.
-- A node may declare **several** parents. A node with **no** parents (or with an empty-string parent) is attached directly to `Root`.
+Earlier versions of this plugin explicitly forbade `Ctrl+Z` / `Ctrl+Y` on GraphWeaver nodes, because they would corrupt the graph. **That restriction has been removed.** In the current version (UE 5.3 – 5.9) you can freely:
 
-#### 2. Brother relationship
-- **Direction:** you only need to declare it **once**. If `A1` lists `B1` as a brother, `B1` does not need to list `A1`.
-- **Purpose:** same-level, parallel or associative relations.
-- ⚠️ **Do not declare it twice.** If both `A1 → B1` and `B1 → A1` are declared you will end up with a duplicated relationship and inconsistent ranking data.
+- ✅ Undo (`Ctrl+Z`) and redo (`Ctrl+Y`) any GraphWeaver node operation
+- ✅ Delete a `SpawnGraphView` / `SpawnGraphNode` and bring it back with undo
+- ✅ Copy and paste nodes
+- ✅ Multi-select and edit several nodes at once
+- ✅ Undo and redo changes made to the `NamesInput` pins
 
-### Construction Methods Explained
+### Why it used to break, and how it works now
 
-The plugin uses a single **Names** construction method. Its speed is governed by `ConstructConfig`:
+The plugin keeps its registry of views and nodes in **native C++ singletons**. Unreal's undo system only rolls back `UObject` state — it cannot roll back a C++ singleton, so an old undo used to leave the plugin's registry pointing at nodes that no longer existed.
 
-**Working principle**
-- With `NamingOfRules = true`, node names are indexed by their **prefix family**. Example:
-  - `AA1`, `AA2` → same family (`Precision = 2`)
-  - `A1`, `B1` → different families (`Precision = 1`)
-- With `NamingOfRules = false`, the plugin falls back to a linear scan over all recorded nodes. This is slower but uses less memory.
+To solve this, `SpawnGraphView` and `SpawnGraphNode` now keep a small **redo/undo stack** (`RedoUndoStackHelper`) that counts how many operations each node has performed. When the editor performs an undo or a redo, the plugin:
 
-**Configuration parameters**
-- `NamingOfRules` — `true` (default) enables the prefix index. `false` disables it and reduces memory usage.
-- `Precision` — Number of leading characters that define a family. If it exceeds the length of a name, the whole name is used; if it is smaller than 1, it defaults to 1. Only relevant when `NamingOfRules = true`.
+1. Re-registers the view in the global view registry — or removes it again if the node was deleted.
+2. Re-synchronises the hidden `ViewLinkName` of **every** node that points at that view, so the node↔view binding survives the operation.
+3. Re-registers / unregisters the node itself in the global node registry.
 
-**Applicable scenarios**
-- Large numbers of nodes (> 100)
-- Names that follow a common pattern
+The result is that undoing the creation of a `SpawnGraphNode` cleanly detaches it, and redoing it cleanly re-attaches it — no orphaned views, no broken links, no build errors.
 
-**Naming suggestions**
-- Use a consistent prefix: `Quest_Main_01`, `Quest_Main_02`
-- Keep the prefix length stable across the whole graph
-- Avoid pure numbers as names
-
-### Duplicate Node Handling Strategy
-
-The `WayToDealSameNode` enum provides two strategies:
-
-1. **`NothingToDo`** — Silent handling. The existing node keeps its data, its `SourceGraphNode` pointer is updated to the newest `GraphNode`, and the new node's `IndexInRealNodes` is pointed at the existing entry. Best performance.
-2. **`OnlyWarningSameNode`** — Same behaviour as above, but additionally prints a red on-screen message and a `UE_LOG` error. Recommended while debugging.
-
-> These are the **only two** values in the enum.
-
-### Removal, Re-Adding and the `NodeRemoved` List
-
-- `RemoveNodes` removes a node (and optionally its whole subtree) from `RealNodes` and re-indexes everything that remains.
-- The `SelfName` of every removed node is recorded in **`GraphView.NodeRemoved`**.
-- ⚠️ **Consequence:** a node whose name is in `NodeRemoved` will **not** rejoin the graph automatically. If you call `SpawnGraphNode` again with the same `SelfName`, the plugin treats it as "already removed" and skips it.
-  To bring a node back you must explicitly call **`ReAddNode`** (which consumes the name from `NodeRemoved`), or clear `NodeRemoved` together with `RealNodes`.
-- `ReAddNode` only works for names that are actually in `NodeRemoved`. For any other node it prints a yellow warning ("You should add node into view by GraphNode::ProcessInformAuto instead of ReAddNode") and falls back to a normal add.
-
-### Ranking
-
-Every entry in `Family` (`Parents`, `Children`, `Brothers`) carries a `Ranking` value that records its position inside the *other* node's list. Deleting nodes can invalidate those values.
-
-- `FixupRanking(GraphView)` recomputes every `Ranking` value. It is O(n²)-ish and can be expensive — do not call it every frame.
-- `RemoveNodes` with `ReorderRanking = true` calls `FixupRanking` for you.
-- `RemoveNodes` with `RemoveChildren = false` **always** validates and, if needed, repairs the ranking automatically (the `ReorderRanking` flag is ignored in this branch).
-- If you delete many nodes in a row and do not read `Family.Ranking` in between, delete them all and call `FixupRanking` **once** at the end.
-- `ValidateRankingConsistency` / `ValidateRankingConsistencyLight` let you assert that the data is still consistent.
+`GetDCStruct` and `DCStructDeserialize` rebuild their pins during node reconstruction, so their output pin type is restored correctly after an undo or redo as well.
 
 ---
 
@@ -324,10 +311,10 @@ Every entry in `Family` (`Parents`, `Children`, `Brothers`) carries a `Ranking` 
 | `Then` | Execution flow | Exit |
 | `GraphView` | `GraphView` object | The created view. |
 
-**Usage restrictions**
-- ❌ Copy-pasting is prohibited — a pasted node receives a brand-new `GraphViewName` and `LinkName`.
-- ❌ `Ctrl+Z` (undo) is prohibited on this node.
-- ✅ Renaming / changing `GraphViewName` propagates to every node that references it.
+**Notes**
+- ✅ **Undo / redo are supported.** Creating and deleting this node can be freely undone and redone.
+- ℹ️ **Copying** this node creates an *independent* new view with a freshly generated `GraphViewName` and `LinkName`. The copy does **not** inherit the original's nodes — you still have to add nodes to it yourself.
+- ✅ Changing `GraphViewName` propagates to every node that references it.
 
 ### SpawnGraphNode
 
@@ -354,10 +341,11 @@ Every entry in `Family` (`Parents`, `Children`, `Brothers`) carries a `Ranking` 
 - `ParentNames` — array of parent names; empty / empty-string means `Root`.
 - `BroNames` — array of sibling names; must not contain `""` or `"Root"`.
 
-**Usage restrictions**
+**Notes**
+- ✅ **Undo / redo are supported**, including changes to the `NamesInput` pins.
+- ℹ️ **Copying** this node creates a new node with a new internal id. If you paste it somewhere it cannot reach the original view, its `GraphViewName` is cleared so that you can re-point it manually.
 - ⚠️ The brother relationship is declared **unidirectionally** — declare it on one side only.
 - ✅ `GraphViewName` can be changed at any time; the node re-binds automatically.
-- ❌ `Ctrl+Z` is prohibited on this node.
 
 ### GetDCStruct
 
@@ -369,9 +357,11 @@ Every entry in `Family` (`Parents`, `Children`, `Brothers`) carries a `Ranking` 
 - `GraphView` — the target view.
 - `DCStruct` — **output array**, whose element type is decided by the wrapper's `GetStructType()`.
 
+> ⚠️ *An earlier screenshot of this node is still visible in [Step 6](#step-6-serialisation-and-deserialisation-of-a-graphview); it shows the legacy pin layout. The pin list above is the current one.*
+
 ### DCStructDeserialize
 
-**Node tooltip:** *Deserialize each 'NodeInfo' based on the stored data. Note that before using the node, you must first call `GraphView::ResetBasicInformFromBasicDC` to initialize the 'GraphView' information.*
+**Node tooltip:** *Deserialize each 'NodeInfo' based on the stored data. Note that before using the node, you must first call GraphView::ResetBasicInformFromBasicDC to initialize the 'GraphView' information.*
 
 **Pins**
 - `Exec` / `Then` — execution flow.
@@ -847,6 +837,12 @@ You need to define a function in your wrapper class named **`ResetPerNode_` + yo
 
 - *"Function 'ResetPerNode_XXX' is missing a required parameter. Expected either a UGraphView-derived UObject pointer, or a TArray of structs derived from FDCStruct_GraphWeaver."*
 - *"Parameter 'DCArray' of function 'ResetPerNode_XXX' is missing the 'const' or 'UPARAM(ref)' specifier."*
+
+### Q8: Can I use `Ctrl+Z` / `Ctrl+Y` on GraphWeaver nodes?
+
+**Yes.** Undo and redo are fully supported in this version — for node creation, node deletion, pin edits and copy/paste. See [Undo & Redo](#undo--redo) for the details.
+
+> Older documentation and older plugin versions stated that undo / redo was forbidden on these nodes. That restriction no longer applies.
 
 ---
 
